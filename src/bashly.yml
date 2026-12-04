@@ -1,6 +1,6 @@
 name: ocp
 help: Manage isolated OpenCode V2 profiles (config + auth + sessions + background service)
-version: 1.6.0
+version: 2.0.0
 
 environment_variables:
 - name: OCP_HOME
