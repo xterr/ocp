@@ -2,6 +2,13 @@
 
 `ocp` ships with **no** secret manager. Each profile has two optional, composable hooks. Edit them with `ocp edit <name> --what env` or `ocp edit <name> --what manifest`.
 
+Both hooks apply to the profile's [background service](/guide/services) — which is what reads API
+keys and talks to providers, and runs subagents, MCP servers, and plugins — and to the client you
+launch. Variables set per folder only reach the client; see
+[Per-folder environments](/guide/services#per-folder-environments). The service keeps the environment it
+started with, so after changing either hook run `ocp service restart -p <name>` (`ocp launch` reminds
+you).
+
 ## The `env` file
 
 `<profile>/env` is **sourced as Bash** right before launch, and every variable it defines is exported. Use static values or pull from any secret store at runtime:
@@ -9,7 +16,6 @@
 ```sh
 # static
 OPENAI_API_KEY=sk-...
-OPENCODE_MODEL=anthropic/claude-sonnet-4-5
 
 # macOS Keychain
 export ANTHROPIC_API_KEY="$(security find-generic-password -a "$USER" -s opencode-work -w)"
@@ -68,6 +74,11 @@ At launch this becomes:
 op run --no-masking --env-file=~/.config/ocp/profiles/work/secrets.env -- opencode …
 ```
 
+When the profile's service isn't running yet, `ocp` starts it first in its own `op run` invocation
+(from your home directory, with your shell's startup environment — see
+[Per-folder environments](/guide/services#per-folder-environments)), then runs the client in another.
+Once the service is up, launches only wrap the client.
+
 The same mechanism works with any "run-with-env" tool — for example `aws-vault exec work --` or `direnv exec {profile_dir} --`.
 
 ## Verifying
@@ -76,10 +87,15 @@ The same mechanism works with any "run-with-env" tool — for example `aws-vault
 
 ```sh
 ocp launch -p work --print -- run "hi"
+# binary  : /opt/homebrew/bin/opencode (opencode 2.4.4, discovered)
 # OPENCODE_CONFIG_DIR=~/.config/ocp/profiles/work/config
 # XDG_DATA_HOME=~/.config/ocp/profiles/work/data
 # XDG_STATE_HOME=~/.config/ocp/profiles/work/data/state
-# OMO_PROFILE=work
 # env-file: ~/.config/ocp/profiles/work/env
-# exec op run --no-masking --env-file=…/secrets.env -- opencode run hi
+# service : stopped (port 27412)
+# start op run --no-masking --env-file=…/secrets.env -- /opt/homebrew/bin/opencode service start   (from $HOME, shell snapshot)
+# exec op run --no-masking --env-file=…/secrets.env -- /opt/homebrew/bin/opencode run hi
 ```
+
+The `start` line only appears when the service has to be started (or `restart`ed after an OpenCode
+upgrade).

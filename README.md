@@ -4,7 +4,7 @@
 
 # ocp
 
-**Isolated [opencode](https://opencode.ai) profiles — config, auth, sessions, and omo, switched per directory.**
+**Isolated [OpenCode V2](https://opencode.ai) profiles — config, credentials, sessions, and a background service each, switched per directory.**
 
 <img alt="bash 4.0+" src="https://img.shields.io/badge/bash-%E2%89%A5%204.0-4EAA25?logo=gnubash&logoColor=white">
 <img alt="built with bashly" src="https://img.shields.io/badge/built%20with-bashly-1f6feb">
@@ -19,33 +19,34 @@
 
 ---
 
+> [!IMPORTANT]
+> **ocp 2 works with OpenCode V2 only.** For OpenCode V1, stay on [ocp 1.6.0](https://github.com/xterr/ocp/releases/tag/1.6.0)
+> (`ocp self-update 1.6.0`). See [Upgrading from ocp 1.x](#upgrading-from-ocp-1x).
+
 ## Why ocp?
 
-Juggling work and personal opencode accounts means hand-swapping env vars and clobbering your
-sessions. `ocp` gives each project its own auth, session history, and config — and switches
-automatically based on the directory you're in. Think **`direnv` for opencode**.
+Juggling work and personal OpenCode accounts means hand-swapping env vars and clobbering your
+sessions. `ocp` gives each project its own credentials, session history, config, and background
+service — and switches automatically based on the directory you're in. Think **`direnv` for OpenCode**.
 
-- 🔐 **Multiple accounts, simultaneously** — separate `auth.json` per profile; no more logging out.
+- 🔐 **Multiple accounts, simultaneously** — each profile has its own credentials; no more logging out.
 - 📁 **Auto-switched per directory** — drop a `.ocprofile` in a repo and you're on the right account.
-- 🪶 **Zero dependencies** — one Bash script, no daemon, no config format to learn.
+- ⚙️ **One background service per profile** — work and personal run side by side, each on its own port.
+- 🪶 **Zero dependencies** — one Bash script, no config format to learn.
 
-Without `ocp`, this means manually exporting `OPENCODE_CONFIG_DIR` / `XDG_DATA_HOME` for every project
-and remembering to reset them — one slip and you've cross-contaminated accounts or sessions.
-
-`ocp` lets you run opencode under named **profiles** — *work*, *personal*, *client* — each with its own
-authentication, session history, and configuration (`opencode.json`, agents, skills, plugins, and its own
-oh-my-openagent section). Pick a profile explicitly, set a global default, or let it switch **automatically**
-based on the directory you're in. It is a single, dependency-free Bash script that sets four environment
-variables opencode and omo already understand — nothing more.
+OpenCode V2 runs your sessions in a shared background service. Without `ocp`, separating accounts
+means exporting `OPENCODE_CONFIG_DIR` / `XDG_DATA_HOME` / `XDG_STATE_HOME` for every project,
+giving every set its own service port, and starting each service with the right secrets — one slip
+and two accounts share a service.
 
 ## Features
 
-- **Isolated auth** — separate `auth.json` per profile; stay logged into multiple accounts at once.
-- **Isolated sessions** — separate session database per profile.
-- **Isolated config** — separate `opencode.json`, `AGENTS.md`, agents, skills, and plugins, plus a per-profile omo section.
+- **Isolated credentials and sessions** — a separate OpenCode database per profile.
+- **Isolated config** — separate `opencode.json(c)`, `AGENTS.md`, agents, commands, skills, plugins, and TUI settings (`cli.json`).
+- **A background service per profile** — started by ocp with the profile's secrets, on a port ocp assigns.
 - **Automatic per-directory profiles** — a `.ocprofile` file activates a profile for a whole project tree.
 - **Bring your own secrets** — plain env files, macOS Keychain, 1Password, or any wrapper command.
-- **Zero runtime dependencies** — one Bash script; no daemons, no config format to learn.
+- **Finds OpenCode V2 for you** — even when an OpenCode V1 `opencode` comes first on your `PATH`.
 
 ## Install
 
@@ -65,7 +66,7 @@ right rc file. Use `--no-shell` to skip the rc change, or `--version <x.y.z>` to
 
 **Works with zsh, bash, and fish.** `ocp` itself is a Bash script, so it needs **Bash ≥ 4 installed as its
 interpreter** (macOS ships 3.2 — `brew install bash`) — but *not* as your login shell. The installer
-detects your shell and adds the matching integration.
+detects your shell and adds the matching integration. **OpenCode V2** must be installed too.
 
 Update anytime with `ocp self-update` (or `ocp self-update <x.y.z>` to pin a version).
 
@@ -77,15 +78,16 @@ Update anytime with `ocp self-update` (or `ocp self-update <x.y.z>` to pin a ver
 curl -fsSL https://github.com/xterr/ocp/releases/latest/download/ocp -o ~/.local/bin/ocp
 chmod +x ~/.local/bin/ocp
 
-# zsh / bash — add to ~/.zshrc or ~/.bashrc:
+# zsh / bash — add as the LAST line of ~/.zshrc or ~/.bashrc:
 eval "$(ocp init-shell)"
 
-# fish — add to ~/.config/fish/config.fish:
+# fish — add as the last line of ~/.config/fish/config.fish:
 ocp init-shell --shell fish | source
 ```
 
 `init-shell` auto-detects your shell from `$SHELL`; pass `--shell zsh|bash|fish|posix` to override.
-`opencode` and `oh-my-openagent` must be available too.
+Keep it last: it snapshots your environment for the background services ocp starts, so exports after
+it are not included.
 
 </details>
 
@@ -98,55 +100,70 @@ ocp launch -p work -- auth login                # authenticate (once per profile
 opencode                                         # runs under the active profile
 ```
 
-After `eval "$(ocp init-shell)"` is in your shell, plain `opencode` is profile-aware.
+After `eval "$(ocp init-shell)"` is in your shell (as the last line of your rc), plain `opencode` is
+profile-aware.
 
 ## How isolation works
 
-opencode reads its directories from environment variables. `ocp` sets three, scoped to the launched
-process:
+OpenCode reads its directories from environment variables. `ocp` sets three, scoped to the launched
+process and to the profile's background service:
 
-| What | Variable | Resolves to | Isolated |
-| --- | --- | --- | --- |
-| config | `OPENCODE_CONFIG_DIR` | `<profile>/config` | yes |
-| auth + sessions | `XDG_DATA_HOME` | `<profile>/data` | yes |
-| prompt history + recent models | `XDG_STATE_HOME` | `<profile>/data/state` | yes |
-| omo section | `OMO_PROFILE` | `<name>` | yes, by section |
-| model + package cache | *(untouched)* | shared | shared on purpose |
+| What | Variable | Resolves to |
+| --- | --- | --- |
+| config, agents, skills, plugins, `cli.json`, service settings | `OPENCODE_CONFIG_DIR` | `<profile>/config` |
+| credentials, sessions, logs | `XDG_DATA_HOME` | `<profile>/data` |
+| prompt history, recent models, service registration | `XDG_STATE_HOME` | `<profile>/data/state` |
+| model + package cache | *(untouched)* | shared on purpose |
 
-Agents, skills, plugins, auth, and sessions are children of the first two directories, so they are
-isolated automatically.
-
-`XDG_STATE_HOME` matters because opencode keeps your typed prompt history, frecency ranking,
-recent-model list, and plugin metadata there. Left shared, one profile's prompts and models surface in
-another. It is nested inside `data/`, so `ocp remove --purge-data` still cleans it up.
+A profile's config directory **replaces** `~/.config/opencode` — nothing there is inherited. Seed a
+profile from it with `ocp create <name> --from ~/.config/opencode`.
 
 The cache stays shared deliberately: it holds public model catalogs and version-keyed package
 downloads (hundreds of MB), none of it account-bearing.
 
-### oh-my-openagent (omo)
+## Background services
 
-omo needs its own variable. Since omo 5.x it reads a **single, home-anchored** `~/.omo/omo.jsonc`
-(plus project-level `.omo/omo.jsonc`) and offers no variable to relocate that file, so
-`OPENCODE_CONFIG_DIR` no longer isolates it. omo instead selects a section from the file's top-level
-`profiles` object, and `ocp` exports `OMO_PROFILE=<profile>` to pick it:
+Every OpenCode V2 client talks to a long-running background service, which owns sessions,
+credentials, plugins, and tool execution. Because the service registers itself under
+`XDG_STATE_HOME`, each profile gets its own — `ocp` only has to keep them apart:
 
-```jsonc
-// ~/.omo/omo.jsonc
-{
-  "[opencode]": {
-    "claude_code": { "skills": false }        // shared by every profile
-  },
-  "profiles": {
-    "personal": { "[opencode]": { "agents": { "oracle": { "model": "anthropic/claude-opus-4-7" } } } },
-    "work":     { "[opencode]": { "agents": { "oracle": { "model": "llmgateway/claude-opus-4-7" } } } }
-  }
-}
+- **Its own port.** OpenCode binds every service to the same default port, so `ocp` assigns each
+  profile one from 27300–27799 (outside the OS ephemeral range) and stores it in the profile's
+  `config/service.json`. A port taken by something else is swapped for a free one before the service
+  starts. Change it with `ocp port <name> <port|auto>`.
+- **Started by ocp, the same way from every folder.** When a profile's service isn't running (or runs
+  an older OpenCode), `ocp launch` starts it from your home directory with the environment your shell
+  had when it started (snapshotted by `ocp init-shell`), the profile's `env` file loaded, and its
+  `WRAPPER` applied, waits until it answers, and only then starts the client.
+- **Per-folder setups still work.** The client finds the service on its own — no `--server` — and
+  passes its folder's environment (direnv, mise, PATH, …) to the shell commands of the sessions it
+  starts, and each folder's `opencode.json(c)` (MCP servers, agents, providers, …) applies in that folder.
+  Subagents, MCP servers, plugins, and provider keys inherit the service's environment, so give them
+  per-folder values through that folder's config (literal values or `{file:…}`), and global ones
+  through the profile's `env` file. Details: [Per-folder environments](https://xterr.github.io/ocp/guide/services#per-folder-environments).
+- **It keeps running** after you close the TUI, and keeps the environment it started with. After you
+  change a profile's `env` file or `WRAPPER`, `ocp launch` warns you; apply the change with
+  `ocp service restart -p <name>`.
+
+```sh
+ocp list                        # every profile, with its service state and port
+ocp service status -p work      # start | stop | restart | status
+ocp port work                   # print, set, or `auto`-pick the port
 ```
 
-The profile layer merges over the base, so each section only declares what differs. If
-`profiles.<name>` is missing, omo does **not** error — it silently falls back to the base config, so
-`ocp create` warns and `ocp resolve` shows which section is active. Set `OMO_PROFILE` in a profile's
-`env` file to point at a differently-named section.
+`ocp remove` and `ocp rename` stop a profile's service first.
+
+## Which `opencode`?
+
+OpenCode V1 and V2 both install an executable named `opencode`. `ocp` picks the binary in this order:
+
+1. `$OCP_OPENCODE_BIN`
+2. the path saved with `ocp bin <path>`
+3. the first `opencode` on `PATH` — then in `/opt/homebrew/bin`, `/usr/local/bin`, `~/.opencode/bin`,
+   `~/.local/bin`, `~/.bun/bin` — that reports version 2 or later
+
+A V1 binary is never used. `ocp bin` shows what was picked and why; versions are cached per file, so
+discovery costs nothing after the first run.
 
 ## Per-directory switching
 
@@ -155,11 +172,14 @@ Drop a `.ocprofile` file in a project and any `opencode` launched within it uses
 ```sh
 cd ~/work/some-repo
 ocp pin work          # writes ./.ocprofile
-opencode              # uses the 'work' profile
+opencode              # uses the 'work' profile and its background service
 ```
 
 `ocp` walks up from the current directory to find the nearest `.ocprofile`. It only selects one of your
 profiles — it never runs code.
+
+A running TUI stays on the profile it was launched with. To work in a folder that belongs to another
+profile, start `opencode` from that folder rather than opening it from an existing TUI.
 
 ### Resolution order
 
@@ -167,15 +187,17 @@ profiles — it never runs code.
 2. `$OCP_PROFILE`
 3. nearest `.ocprofile`
 4. global default (`ocp use`)
-5. none → plain opencode
+5. none → plain OpenCode V2 (its default config, data, and service)
 
 If the resolved profile no longer exists, an explicitly requested one (`-p`, `$OCP_PROFILE`, or a
-`.ocprofile`) is a hard error, while a stale global default is ignored — opencode just runs without
+`.ocprofile`) is a hard error, while a stale global default is ignored — OpenCode just runs without
 a profile (case 5).
 
 ## Secrets & environment
 
-Each profile has two optional hooks. Edit them with `ocp edit <name> --what env|manifest`.
+Each profile has two optional hooks. Edit them with `ocp edit <name> --what env|manifest`. Both apply
+to the profile's background service (which uses the secrets) and to the client. Unlike variables set
+per folder, they also reach subagents, MCP servers, and plugins.
 
 **`env` file** — `<profile>/env`, sourced as Bash before launch. Use static values or pull from any store:
 
@@ -198,39 +220,55 @@ ocp create work --wrapper 'op run --no-masking --env-file={profile_dir}/secrets.
 | Command | Description |
 | --- | --- |
 | `ocp create <name> [flags]` | Create a self-contained profile |
-| `ocp list` | List profiles; marks the default and the one active here |
+| `ocp list` | List profiles with their service state; marks the default and the one active here |
 | `ocp current` | Print the profile active in this directory |
-| `ocp resolve [dir]` | Show the resolved profile, its source, and paths |
+| `ocp resolve [dir]` | Show the resolved profile, its source, paths, service, and binary |
 | `ocp use <name>` | Set the global default profile |
 | `ocp rename <old> <new>` | Rename a profile (repoints the default if it pointed at it) |
-| `ocp launch [-p name] -- <args>` | Run opencode under a profile (isolated env) |
+| `ocp launch [-p name] -- <args>` | Run opencode under a profile, starting its service first |
+| `ocp service <action> [-p name]` | `start`, `stop`, `restart`, or `status` a profile's background service |
+| `ocp port <name> [port\|auto]` | Show or change a profile's service port |
+| `ocp bin [path] [--unset]` | Show or set the OpenCode V2 executable |
 | `ocp pin <name> [dir]` | Write a `.ocprofile` |
 | `ocp edit <name> [--what …]` | Open a profile's config / manifest / env / data |
-| `ocp path <name>` | Print a profile's directories |
+| `ocp path <name>` | Print a profile's directories and port |
 | `ocp remove <name> [--purge-data]` | Remove a profile |
 | `ocp init-shell [flags]` | Print shell integration to `eval` |
 | `ocp self-update [version]` | Update `ocp` to the latest release (or a specific version) |
-| `ocp migrate [--check]` | Migrate on-disk state to the current schema version (usually automatic) |
 
 `create` flags: `--from <dir>`, `--seed-auth`, `--env-file <file>`, `--wrapper <cmd>`, `--description <text>`,
-`--force`. Run `ocp <command> --help` for details.
+`--port <port>`, `--force`. Run `ocp <command> --help` for details.
 
 ## Layout
 
 ```
 ~/.config/ocp/
-├── ocp.json                     # managed state: $schema, version, default profile
+├── ocp.json                     # managed state: $schema, default profile, opencode binary
 └── profiles/<name>/
     ├── profile.env              # manifest: DESCRIPTION, WRAPPER, DEFAULT_ARGS
     ├── env                      # optional: sourced before launch
-    ├── config/                  # OPENCODE_CONFIG_DIR (opencode.json, agents, skills, …)
-    └── data/
-        ├── opencode/            # XDG_DATA_HOME (auth.json, sessions, …)
-        └── state/               # XDG_STATE_HOME (prompt history, recent models, …)
+    ├── config/                  # OPENCODE_CONFIG_DIR (opencode.jsonc, agents, skills, cli.json, service.json, …)
+    └── data/                    # XDG_DATA_HOME
+        ├── opencode/            # database (credentials, sessions), logs
+        └── state/               # XDG_STATE_HOME (prompt history, service registration, …)
 ```
 
-Override the root with `OCP_HOME`. omo config lives outside this tree, in `~/.omo/omo.jsonc` under
-`profiles.<name>`.
+Override the root with `OCP_HOME`.
+
+## Upgrading from ocp 1.x
+
+ocp 2 drops OpenCode V1 and oh-my-openagent (omo) support and has no migration step. Existing
+profiles keep working as they are:
+
+- **Ports** — a profile without one gets a port on its first launch.
+- **Database** — on a profile's first launch, OpenCode V2 converts its `opencode.db` in place (and
+  imports `auth.json` into it). OpenCode V1 cannot reliably use the database afterwards, so back up
+  `data/opencode/` first if you still need V1.
+- **Config** — V1 settings in `opencode.json` keep working, but V1 *plugins* (including omo) do not run
+  in V2. Profiles no longer inherit `~/.config/opencode`, so copy anything you relied on into the
+  profile's `config/`.
+- **Removed** — `OMO_PROFILE`, `ocp edit --what omo`, `ocp migrate`, and the `version` field in
+  `ocp.json` (ignored when present).
 
 ## Build from source
 
@@ -267,8 +305,9 @@ attached. The docs site redeploys to GitHub Pages automatically on every push to
 ## Uninstall
 
 ```sh
+ocp service stop -p <name>       # for each profile with a running service
 rm ~/.local/bin/ocp              # remove the command
-rm -rf ~/.config/ocp             # remove all profiles, auth, and sessions (destructive)
+rm -rf ~/.config/ocp             # remove all profiles, credentials, and sessions (destructive)
 ```
 
 Then remove the `# ocp` block from your shell rc.

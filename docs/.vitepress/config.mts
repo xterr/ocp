@@ -2,7 +2,7 @@ import { defineConfig } from 'vitepress'
 
 export default defineConfig({
   title: 'ocp',
-  description: 'Isolated opencode profiles — config, auth, sessions, and omo, switched per directory.',
+  description: 'Isolated OpenCode V2 profiles — config, credentials, sessions, and a background service each, switched per directory.',
   base: '/ocp/',
   cleanUrls: true,
   lastUpdated: true,
@@ -19,6 +19,7 @@ export default defineConfig({
         items: [
           { text: 'Getting started', link: '/guide/getting-started' },
           { text: 'Profiles & isolation', link: '/guide/profiles' },
+          { text: 'Background services', link: '/guide/services' },
           { text: 'Per-directory switching', link: '/guide/switching' },
           { text: 'Secrets & environment', link: '/guide/secrets' },
         ],
