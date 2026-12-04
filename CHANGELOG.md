@@ -2,6 +2,21 @@
 
 All notable changes to this project are documented here.
 
+## [2.0.0] - 2026-12-04
+
+### Features
+
+- [**breaking**] Support OpenCode V2 only, with a background service per profile
+
+### Documentation
+
+- Update changelog for 1.6.0
+- Document ocp 2 background services, ports, binary discovery and environment snapshot
+
+### Miscellaneous
+
+- 2.0.0
+
 ## [1.6.0] - 2026-08-24
 
 ### Features
