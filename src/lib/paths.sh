@@ -36,8 +36,23 @@ ocp_config_file() {
   printf '%s' "$(ocp_home)/ocp.json"
 }
 
-ocp_legacy_active_file() {
-  printf '%s' "$(ocp_home)/active"
+# OpenCode's own service settings (port, password) for a profile.
+ocp_service_config_file() {
+  printf '%s' "$(ocp_config_dir "$1")/service.json"
+}
+
+# Where a profile's running service registers its URL and PID.
+ocp_service_registration_file() {
+  printf '%s' "$(ocp_state_dir "$1")/opencode/service.json"
+}
+
+# Fingerprint of the env file + WRAPPER the profile's service was started with.
+ocp_service_marker_file() {
+  printf '%s' "$(ocp_state_dir "$1")/ocp/service.fingerprint"
+}
+
+ocp_cache_dir() {
+  printf '%s' "${XDG_CACHE_HOME:-$HOME/.cache}/ocp"
 }
 
 ocp_profile_exists() {

@@ -6,8 +6,12 @@ pdir="$(ocp_profile_dir "$name")"
 case "$what" in
   config) target="$pdir/config" ;;
   manifest) target="$(ocp_manifest "$name")" ;;
-  opencode-json) target="$pdir/config/opencode.json" ;;
-  omo) target="$(ocp_omo_config_file)" ;;
+  opencode-json)
+    target="$pdir/config/opencode.jsonc"
+    if [ ! -f "$target" ] && [ -f "$pdir/config/opencode.json" ]; then
+      target="$pdir/config/opencode.json"
+    fi
+    ;;
   env) target="$(ocp_env_file "$name")" ;;
   data) target="$pdir/data/opencode" ;;
   *) ocp_die "Unknown --what target: $what" ;;

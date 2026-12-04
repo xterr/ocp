@@ -1,4 +1,4 @@
-## Profile resolution helpers
+## Profile resolution and ocp.json helpers
 
 # Walk up from a directory looking for the nearest .ocprofile (like .nvmrc).
 # Prints the profile name on success.
@@ -20,62 +20,44 @@ ocp_find_ocprofile() {
   return 1
 }
 
-# Extract a flat JSON string value: ocp_json_get_string <file> <key>.
-# Profile names are restricted to [A-Za-z0-9_-], so a targeted match is safe
-# and keeps ocp dependency-free (no jq).
-ocp_json_get_string() {
-  local file="$1" key="$2" val
-  [ -f "$file" ] || return 1
-  val="$(sed -n "s/.*\"$key\"[[:space:]]*:[[:space:]]*\"\([^\"]*\)\".*/\1/p" "$file" | head -n1)"
-  [ -n "$val" ] || return 1
-  printf '%s\n' "$val"
+# ocp_write_config <defaultProfile> <opencodeBin>: rewrite ocp.json. Empty
+# values are omitted.
+ocp_write_config() {
+  local f def="$1" bin="$2" schema
+  f="$(ocp_config_file)"
+  schema="https://xterr.github.io/ocp/ocp.schema.json"
+  mkdir -p "$(ocp_home)" || ocp_die "Failed to create $(ocp_home)"
+  {
+    printf '{\n  "$schema": "%s"' "$schema"
+    [ -z "$def" ] || printf ',\n  "defaultProfile": "%s"' "$def"
+    [ -z "$bin" ] || printf ',\n  "opencodeBin": "%s"' "$bin"
+    printf '\n}\n'
+  } >"$f" || ocp_die "Failed to write $f"
 }
 
-ocp_write_config() {
-  local f def schema existing
-  f="$(ocp_config_file)"
-  def="$1"
-  schema="https://xterr.github.io/ocp/ocp.schema.json"
-  if existing="$(ocp_json_get_number "$f" version)" && [ "$existing" -gt "$OCP_SCHEMA_VERSION" ] 2>/dev/null; then
-    ocp_die "ocp.json is schema v$existing but this ocp only supports v$OCP_SCHEMA_VERSION; update ocp instead of overwriting newer state."
-  fi
-  mkdir -p "$(ocp_home)" || ocp_die "Failed to create $(ocp_home)"
-  if [ -n "$def" ]; then
-    printf '{\n  "$schema": "%s",\n  "version": %s,\n  "defaultProfile": "%s"\n}\n' "$schema" "$OCP_SCHEMA_VERSION" "$def" >"$f" || ocp_die "Failed to write $f"
-  else
-    printf '{\n  "$schema": "%s",\n  "version": %s\n}\n' "$schema" "$OCP_SCHEMA_VERSION" >"$f" || ocp_die "Failed to write $f"
-  fi
+ocp_config_bin() {
+  ocp_json_get_string "$(ocp_config_file)" opencodeBin
 }
 
 ocp_set_active() {
-  ocp_write_config "$1"
-  rm -f "$(ocp_legacy_active_file)" 2>/dev/null || true
+  ocp_write_config "$1" "$(ocp_config_bin || true)"
 }
 
 ocp_clear_active() {
-  ocp_write_config ""
-  rm -f "$(ocp_legacy_active_file)" 2>/dev/null || true
+  ocp_write_config "" "$(ocp_config_bin || true)"
 }
 
-ocp_read_active_file() {
-  local af name
-  af="$1"
-  [ -f "$af" ] || return 1
-  IFS= read -r name <"$af" || name=""
+ocp_set_bin() {
+  ocp_write_config "$(ocp_active_profile || true)" "$1"
+}
+
+# Read the global default profile name from ocp.json.
+ocp_active_profile() {
+  local name
+  name="$(ocp_json_get_string "$(ocp_config_file)" defaultProfile)" || return 1
   name="$(printf '%s' "$name" | tr -d '[:space:]')"
   [ -n "$name" ] || return 1
   printf '%s\n' "$name"
-}
-
-# Read the active default profile name, preferring ocp.json and falling back
-# to the legacy 'active' file for backward compatibility.
-ocp_active_profile() {
-  local name
-  if name="$(ocp_json_get_string "$(ocp_config_file)" defaultProfile)"; then
-    name="$(printf '%s' "$name" | tr -d '[:space:]')"
-    [ -n "$name" ] && { printf '%s\n' "$name"; return 0; }
-  fi
-  ocp_read_active_file "$(ocp_legacy_active_file)"
 }
 
 # Resolve the active profile via the priority chain.

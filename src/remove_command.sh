@@ -20,6 +20,7 @@ if [ -z "${args[--yes]}" ]; then
   esac
 fi
 
+ocp_stop_service "$name"
 rm -rf "$pdir" || ocp_die "Failed to remove $pdir"
 ocp_success "Removed profile '$name'."
 

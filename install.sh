@@ -4,7 +4,7 @@
 #
 #   curl -fsSL https://raw.githubusercontent.com/xterr/ocp/main/install.sh | bash
 #   curl -fsSL .../install.sh | bash -s -- <profile-name>
-#   curl -fsSL .../install.sh | bash -s -- work --version 1.2.3
+#   curl -fsSL .../install.sh | bash -s -- work --version 2.0.0
 #
 # Args (after --): [profile-name] [--version TAG] [--no-shell] [--bin-dir DIR] [--url URL]
 # Env overrides:   OCP_VERSION, OCP_REPO, OCP_BIN_DIR, OCP_SRC_URL
@@ -34,7 +34,7 @@ ocp installer
 
   curl -fsSL https://raw.githubusercontent.com/xterr/ocp/main/install.sh | bash
   curl -fsSL .../install.sh | bash -s -- <profile-name>
-  curl -fsSL .../install.sh | bash -s -- work --version 1.2.3
+  curl -fsSL .../install.sh | bash -s -- work --version 2.0.0
 
 Args (after --): [profile-name] [--version TAG] [--no-shell] [--bin-dir DIR] [--url URL]
 Env overrides:   OCP_VERSION, OCP_REPO, OCP_BIN_DIR, OCP_SRC_URL
@@ -119,7 +119,11 @@ any_profiles() {
 
 auth_hint="$PROFILE"
 if bash4="$(find_bash4)"; then
-  "$bash4" "$BIN_DIR/ocp" migrate >/dev/null 2>&1 || true
+  if "$bash4" "$BIN_DIR/ocp" bin >/dev/null 2>&1; then
+    ok "found OpenCode V2"
+  else
+    warn "OpenCode V2 not found (ocp 2 requires it). Install it from https://opencode.ai, or point ocp at it with: ocp bin <path>"
+  fi
   if "$bash4" "$BIN_DIR/ocp" path "$PROFILE" >/dev/null 2>&1; then
     ok "profile '$PROFILE' already exists"
   elif [ "$PROFILE_EXPLICIT" = 1 ]; then
@@ -166,6 +170,10 @@ if [ "$DO_SHELL" = 1 ]; then
     warn "unrecognized shell '${shell_name:-unknown}'; add the ocp integration to your shell rc manually (see the README)"
   elif grep -q 'ocp init-shell' "$rc" 2>/dev/null; then
     ok "shell integration already present in $rc"
+    case "$(grep -v '^[[:space:]]*\(#.*\)\{0,1\}$' "$rc" | tail -n 1)" in
+      *'ocp init-shell'*) ;;
+      *) warn "move the 'ocp init-shell' line to the end of $rc: it snapshots your environment for ocp's background services, and later exports are not included" ;;
+    esac
   else
     printf '\n# ocp\n%s\n%s\n' "$path_line" "$init_line" >>"$rc"
     ok "added shell integration to $rc"

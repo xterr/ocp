@@ -2,24 +2,27 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "https://xterr.github.io/ocp/ocp.schema.json",
   "title": "ocp state",
-  "description": "Managed state file for ocp (isolated opencode profiles). Written and read by ocp; not meant to be hand-edited.",
+  "description": "Managed state file for ocp (isolated OpenCode V2 profiles). Written and read by ocp; not meant to be hand-edited.",
   "type": "object",
-  "required": ["version"],
   "additionalProperties": false,
   "properties": {
     "$schema": {
       "type": "string",
       "description": "URL of this JSON Schema."
     },
-    "version": {
-      "type": "integer",
-      "minimum": 1,
-      "description": "Schema version of this file. ocp migrates older versions forward automatically."
-    },
     "defaultProfile": {
       "type": "string",
       "pattern": "^[A-Za-z0-9_-]+$",
       "description": "Name of the global default profile used when no -p flag, OCP_PROFILE, or .ocprofile applies."
+    },
+    "opencodeBin": {
+      "type": "string",
+      "description": "Absolute path of the OpenCode V2 executable ocp runs. Set with `ocp bin <path>`; when absent ocp discovers it."
+    },
+    "version": {
+      "type": "integer",
+      "description": "Written by ocp 1.x. Ignored by ocp 2 and dropped the next time ocp rewrites this file.",
+      "deprecated": true
     }
   }
 }

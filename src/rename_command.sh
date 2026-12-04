@@ -10,6 +10,7 @@ ocp_profile_exists "$new" && ocp_die "Profile '$new' already exists. Choose anot
 olddir="$(ocp_profile_dir "$old")"
 newdir="$(ocp_profile_dir "$new")"
 
+ocp_stop_service "$old"
 mv "$olddir" "$newdir" || ocp_die "Failed to rename $olddir -> $newdir"
 ocp_success "Renamed profile '$old' -> '$new'."
 

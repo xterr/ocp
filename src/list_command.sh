@@ -17,10 +17,11 @@ for d in "$root"/*/; do
   ocp_load_manifest "$n"
   desc=""
   [ -n "$DESCRIPTION" ] && desc="  $(cyan "$DESCRIPTION")"
+  svc="  [$(ocp_service_summary "$n")]"
   if [ "$n" = "$resolved" ]; then
-    printf '%s %s%s\n' "$(green_bold "->")" "$(green_bold "$n")" "$desc"
+    printf '%s %s%s%s\n' "$(green_bold "->")" "$(green_bold "$n")" "$desc" "$svc"
   else
-    printf '   %s%s\n' "$n" "$desc"
+    printf '   %s%s%s\n' "$n" "$desc" "$svc"
   fi
 done
 

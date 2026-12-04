@@ -1,5 +1,5 @@
 name: ocp
-help: Manage isolated opencode profiles (config + auth + sessions + omo)
+help: Manage isolated OpenCode V2 profiles (config + auth + sessions + background service)
 version: 1.6.0
 
 environment_variables:
@@ -7,8 +7,8 @@ environment_variables:
   help: "Root dir for ocp data (default: ~/.config/ocp)"
 - name: OCP_PROFILE
   help: Force a profile, overriding .ocprofile and the active default
-- name: OMO_PROFILE
-  help: "Selects the ~/.omo/omo.jsonc section (default: the resolved profile name)"
+- name: OCP_OPENCODE_BIN
+  help: "OpenCode V2 executable to run (default: 'ocp bin' setting, then discovery)"
 
 commands:
 - name: create
@@ -23,7 +23,7 @@ commands:
     arg: dir
     help: Seed config/ by copying an existing opencode config dir
   - long: --seed-auth
-    help: Copy the current shared ~/.local/share/opencode/auth.json into the profile
+    help: Copy the credentials of your current (unprofiled) opencode setup into the profile
   - long: --env-file
     arg: file
     help: Seed the profile's env file (dotenv KEY=VALUE) from this path
@@ -33,6 +33,9 @@ commands:
   - long: --description
     arg: text
     help: Human-readable description stored in the manifest
+  - long: --port
+    arg: port
+    help: "Port for the profile's background service (default: a free port in 27300-27799)"
   - long: --force
     short: -f
     help: Overwrite if the profile already exists
@@ -80,17 +83,59 @@ commands:
 
 - name: launch
   alias: run
-  help: Resolve a profile and exec opencode with isolated env (core command)
+  help: Run opencode under a profile, starting the profile's background service first (core command)
   flags:
   - long: --profile
     short: -p
     arg: name
     help: Profile to use (omit to auto-resolve via the chain)
   - long: --print
-    help: Print the resolved env + command instead of executing
+    help: Print the resolved binary, env, service and command instead of executing
   catch_all:
     label: opencode args
     help: Arguments passed straight through to opencode (place after --)
+
+- name: service
+  help: Manage a profile's OpenCode background service
+  args:
+  - name: action
+    required: true
+    allowed: [start, stop, restart, status]
+    help: What to do with the service
+  flags:
+  - long: --profile
+    short: -p
+    arg: name
+    help: Profile to use (omit to auto-resolve via the chain)
+  examples:
+  - ocp service status
+  - ocp service restart -p work
+
+- name: bin
+  help: Show or set the OpenCode V2 executable ocp runs
+  args:
+  - name: path
+    help: Executable to use from now on (omit to show what ocp resolves and why)
+  flags:
+  - long: --unset
+    help: Forget the configured executable and go back to discovery
+  examples:
+  - ocp bin
+  - ocp bin /opt/homebrew/bin/opencode
+  - ocp bin --unset
+
+- name: port
+  help: Show or change the port of a profile's background service
+  args:
+  - name: name
+    required: true
+    help: Profile name
+  - name: port
+    help: New port, or 'auto' to pick a free one (omit to print the current port)
+  examples:
+  - ocp port work
+  - ocp port work 27400
+  - ocp port work auto
 
 - name: pin
   help: Write a .ocprofile in a directory to pin a profile
@@ -111,7 +156,7 @@ commands:
   - long: --what
     arg: target
     default: config
-    allowed: [config, manifest, opencode-json, omo, env, data]
+    allowed: [config, manifest, opencode-json, env, data]
     help: What to open
 
 - name: path
@@ -130,7 +175,7 @@ commands:
     help: Profile name
   flags:
   - long: --purge-data
-    help: Also delete the profile's data/ (auth + sessions). Destructive.
+    help: Also delete the profile's data/ (credentials + sessions). Destructive.
   - long: --yes
     short: -y
     help: Skip confirmation
@@ -162,13 +207,4 @@ commands:
     help: Reinstall even if already on the target version
   examples:
   - ocp self-update
-  - ocp self-update 1.0.0
-
-- name: migrate
-  help: Migrate ocp's on-disk state to the current schema version
-  flags:
-  - long: --check
-    help: Report current and target schema versions without changing anything
-  examples:
-  - ocp migrate
-  - ocp migrate --check
+  - ocp self-update 2.0.0
